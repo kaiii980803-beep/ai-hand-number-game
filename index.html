@@ -1,96 +1,239 @@
-﻿<!DOCTYPE html>
-<html lang="zh-TW">
+﻿
+<!DOCTYPE html>
+<html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AI雙手比大小</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI雙手數字比大小</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
 
 <style>
 body {
-    background: #10182f;
-    color: white;
-    font-family: Arial, sans-serif;
-    text-align: center;
-    padding: 30px;
+  margin: 0;
+  padding: 20px;
+  background: #101b35;
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
 }
-
-h1 {
-    color: #ffc83d;
+h1 { color: #65d9ff; }
+.panel {
+  background: #203354;
+  border-radius: 15px;
+  padding: 15px;
+  margin: 15px auto;
+  max-width: 500px;
 }
-
-.game {
-    max-width: 600px;
-    margin: auto;
-    padding: 25px;
-    background: #202e50;
-    border-radius: 20px;
-}
-
-.score {
-    display: flex;
-    justify-content: space-around;
-    margin: 25px 0;
-}
-
-.number {
-    font-size: 55px;
-    color: #ffc83d;
-}
-
 button {
-    padding: 13px 25px;
-    margin: 8px;
-    border: none;
-    border-radius: 10px;
-    background: #ffc83d;
-    font-size: 18px;
-    cursor: pointer;
+  padding: 12px 20px;
+  margin: 6px;
+  border: 0;
+  border-radius: 10px;
+  font-size: 17px;
+  cursor: pointer;
+}
+.start { background: #35d399; }
+.reset { background: #ff7474; color: white; }
+video {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 12px;
+  transform: scaleX(-1);
+}
+.number {
+  font-size: 42px;
+  font-weight: bold;
+  color: #ffd166;
 }
 </style>
 </head>
 
 <body>
+<h1>AI雙手數字比大小</h1>
 
-<div class="game">
-
-<h1>✋ AI雙手數字比大小</h1>
-
-<p>用雙手比出0～10的數字！</p>
-
-<div class="score">
-
-<div>
-<h2>玩家</h2>
-<div class="number" id="player">0</div>
+<div class="panel">
+  <h2>玩家手指數量</h2>
+  <div class="number" id="player">0</div>
+  <p id="handStatus">尚未開啟攝影機</p>
 </div>
 
-<div>
-<h2>電腦</h2>
-<div class="number" id="computer">0</div>
+<div class="panel">
+  <h2>電腦數字</h2>
+  <div class="number" id="computer">?</div>
+  <h2 id="result">按下開始遊戲</h2>
 </div>
 
+<div class="panel">
+  <h2>積分紀錄</h2>
+  <div class="number" id="score">0</div>
+  <p>勝場：<span id="wins">0</span></p>
+  <p>平手：<span id="draws">0</span></p>
+  <p>敗場：<span id="losses">0</span></p>
+  <button class="reset" onclick="resetScore()">重置積分</button>
 </div>
 
-<h2 id="result">準備開始！</h2>
-
-<button onclick="startGame()">開始遊戲</button>
-
+<div class="panel">
+  <button class="start" id="startBtn" onclick="startGame()">開始遊戲</button>
+  <p>請將雙手放在攝影機前面。</p>
+  <video id="video" autoplay playsinline muted></video>
 </div>
 
 <script>
+let gameStarted = false;
+let playerNumber = 0;
+let lastRoundTime = 0;
 
-function startGame() {
+let scoreData = JSON.parse(
+  localStorage.getItem("handGameScore") ||
+  '{"score":0,"wins":0,"draws":0,"losses":0}'
+);
 
-let computer = Math.floor(Math.random() * 11);
-
-document.getElementById("computer").innerText = computer;
-
-document.getElementById("result").innerText =
-"請準備使用雙手比數字！";
-
+function saveScore() {
+  localStorage.setItem("handGameScore", JSON.stringify(scoreData));
+  updateScore();
 }
 
-</script>
+function updateScore() {
+  document.getElementById("score").textContent = scoreData.score;
+  document.getElementById("wins").textContent = scoreData.wins;
+  document.getElementById("draws").textContent = scoreData.draws;
+  document.getElementById("losses").textContent = scoreData.losses;
+}
 
+function resetScore() {
+  if (!confirm("確定要重置所有積分嗎？")) return;
+
+  scoreData = {
+    score: 0,
+    wins: 0,
+    draws: 0,
+    losses: 0
+  };
+
+  saveScore();
+  document.getElementById("result").textContent = "積分已重置！";
+}
+
+function countFingers(landmarks) {
+  let count = 0;
+
+  // 拇指
+  if (landmarks[4].x < landmarks[3].x) count++;
+
+  // 食指、中指、無名指、小指
+  [8, 12, 16, 20].forEach((tip, i) => {
+    const pip = [6, 10, 14, 18][i];
+    if (landmarks[tip].y < landmarks[pip].y) count++;
+  });
+
+  return count;
+}
+
+function onResults(results) {
+  if (!gameStarted) return;
+
+  let total = 0;
+
+  if (results.multiHandLandmarks) {
+    results.multiHandLandmarks.forEach(hand => {
+      total += countFingers(hand);
+    });
+  }
+
+  playerNumber = Math.min(total, 10);
+
+  document.getElementById("player").textContent = playerNumber;
+  document.getElementById("handStatus").textContent =
+    results.multiHandLandmarks &&
+    results.multiHandLandmarks.length > 0
+    ? "已辨識到手部"
+    : "尚未辨識到手部";
+
+  // 每隔約 3 秒進行一局
+  if (Date.now() - lastRoundTime > 3000 &&
+      results.multiHandLandmarks &&
+      results.multiHandLandmarks.length > 0) {
+    lastRoundTime = Date.now();
+    playRound();
+  }
+}
+
+function playRound() {
+  const computerNumber = Math.floor(Math.random() * 11);
+
+  document.getElementById("computer").textContent = computerNumber;
+
+  const result = document.getElementById("result");
+
+  if (playerNumber > computerNumber) {
+    scoreData.score += 10;
+    scoreData.wins++;
+    result.textContent = "你贏了！+10 分";
+  } else if (playerNumber === computerNumber) {
+    scoreData.score += 5;
+    scoreData.draws++;
+    result.textContent = "平手！+5 分";
+  } else {
+    scoreData.losses++;
+    result.textContent = "電腦獲勝！+0 分";
+  }
+
+  saveScore();
+}
+
+async function startGame() {
+  if (gameStarted) return;
+
+  const video = document.getElementById("video");
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: "user" },
+      audio: false
+    });
+
+    video.srcObject = stream;
+    await video.play();
+
+    gameStarted = true;
+    document.getElementById("result").textContent = "遊戲開始！";
+    document.getElementById("handStatus").textContent = "正在辨識手部";
+
+    const hands = new Hands({
+      locateFile: file =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 2,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.65,
+      minTrackingConfidence: 0.65
+    });
+
+    hands.onResults(onResults);
+
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await hands.send({ image: video });
+      },
+      width: 640,
+      height: 480
+    });
+
+    camera.start();
+
+    document.getElementById("startBtn").textContent = "遊戲進行中";
+  } catch (error) {
+    document.getElementById("result").textContent =
+      "攝影機無法開啟，請允許 Safari 使用攝影機。";
+    document.getElementById("handStatus").textContent = error.message;
+  }
+}
+
+updateScore();
+</script>
 </body>
 </html>

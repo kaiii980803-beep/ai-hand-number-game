@@ -3,80 +3,61 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI手指操控闖關遊戲 2.0</title>
-
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI手指操控闖關遊戲</title>
 <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
 
 <style>
-* { box-sizing: border-box; }
-
+* { box-sizing:border-box; }
 body {
-  margin: 0;
-  padding: 12px;
-  background: #101b35;
-  color: white;
-  font-family: Arial, sans-serif;
-  text-align: center;
+  margin:0;
+  padding:12px;
+  background:#101b35;
+  color:white;
+  font-family:Arial,sans-serif;
+  text-align:center;
 }
-
-h1 { color: #65d9ff; }
-
+h1 { color:#65d9ff; }
 .panel {
-  max-width: 720px;
-  margin: 12px auto;
-  padding: 14px;
-  background: #203354;
-  border-radius: 15px;
+  max-width:720px;
+  margin:12px auto;
+  padding:14px;
+  background:#203354;
+  border-radius:15px;
 }
-
 .stats {
-  display: flex;
-  justify-content: space-around;
-  flex-wrap: wrap;
-  gap: 12px;
+  display:flex;
+  justify-content:space-around;
+  flex-wrap:wrap;
+  gap:12px;
 }
-
 .big {
-  font-size: 26px;
-  color: #ffd166;
-  font-weight: bold;
+  font-size:26px;
+  color:#ffd166;
+  font-weight:bold;
 }
-
 canvas {
-  width: 100%;
-  max-width: 640px;
-  display: block;
-  margin: auto;
-  border-radius: 12px;
-  background: #8bd9ff;
+  width:100%;
+  max-width:640px;
+  display:block;
+  margin:auto;
+  border-radius:12px;
 }
-
 video {
-  width: 180px;
-  max-width: 45%;
-  border-radius: 10px;
-  transform: scaleX(-1);
+  width:180px;
+  max-width:45%;
+  border-radius:10px;
+  transform:scaleX(-1);
 }
-
 button {
-  padding: 13px 25px;
-  border: none;
-  border-radius: 10px;
-  background: #35d399;
-  font-size: 18px;
-  font-weight: bold;
-  cursor: pointer;
+  padding:13px 25px;
+  border:0;
+  border-radius:10px;
+  background:#35d399;
+  font-size:18px;
+  font-weight:bold;
 }
-
-button:disabled {
-  opacity: 0.6;
-}
-
-#message {
-  color: #ffd166;
-  min-height: 28px;
-}
+#message { color:#ffd166; min-height:28px; }
 </style>
 </head>
 
@@ -97,13 +78,13 @@ button:disabled {
 </div>
 
 <div class="panel">
-  <h3>📷 AI 手指辨識</h3>
+  <h3>📷 AI手指辨識</h3>
   <video id="video" autoplay playsinline muted></video>
   <p id="gesture">等待攝影機啟動</p>
   <p>☝️ 食指：跳躍</p>
   <p>✌️ 兩指：衝刺</p>
   <p>✊ 握拳：停止</p>
-  <p>🖐️ 張開五指：暫停／繼續</p>
+  <p>🖐️ 張開手掌：暫停／繼續</p>
 </div>
 
 <script>
@@ -125,8 +106,6 @@ let level = 1;
 let running = false;
 let paused = false;
 let gameOver = false;
-let cameraReady = false;
-let cameraStarting = false;
 
 let currentGesture = "none";
 let pendingGesture = "none";
@@ -134,19 +113,17 @@ let gestureFrames = 0;
 let previousGesture = "none";
 
 let lastFrame = 0;
-let animationStarted = false;
 let lastObstacle = 0;
 let lastCoin = 0;
 let distance = 0;
-let gameTime = 0;
 
 const player = {
-  x: 85,
-  y: 270,
-  w: 36,
-  h: 45,
-  vy: 0,
-  onGround: true
+  x:85,
+  y:270,
+  w:36,
+  h:45,
+  vy:0,
+  onGround:true
 };
 
 let obstacles = [];
@@ -158,35 +135,32 @@ function updateStats() {
   levelText.textContent = level;
 }
 
-function saveBest() {
+function addScore(value) {
+  if (gameOver || !running) return;
+
+  score += value;
+
   if (score > best) {
     best = score;
     localStorage.setItem("fingerBest", best);
   }
-  updateStats();
-}
 
-function addScore(value) {
-  score += value;
-  saveBest();
+  updateStats();
 }
 
 function resetGame() {
   score = 0;
   level = 1;
   distance = 0;
-  gameTime = 0;
+  lastObstacle = 0;
+  lastCoin = 0;
 
   obstacles = [];
   coins = [];
 
-  player.x = 85;
   player.y = 270;
   player.vy = 0;
   player.onGround = true;
-
-  lastObstacle = 0;
-  lastCoin = 0;
 
   gameOver = false;
   paused = false;
@@ -194,127 +168,116 @@ function resetGame() {
   updateStats();
 }
 
-function drawBackground() {
-  ctx.clearRect(0, 0, 640, 360);
+function endGame() {
+  if (gameOver) return;
 
-  // 天空
-  ctx.fillStyle = "#8bd9ff";
-  ctx.fillRect(0, 0, 640, 360);
+  gameOver = true;
+  running = false;
 
-  // 雲
-  ctx.fillStyle = "white";
+  // 死亡立即清除本局積分
+  score = 0;
+  updateStats();
 
-  drawCloud(100, 65);
-  drawCloud(350, 95);
-  drawCloud(540, 55);
+  // 最高紀錄保留
+  localStorage.setItem("fingerBest", best);
 
-  // 地面
-  ctx.fillStyle = "#47b96c";
-  ctx.fillRect(0, 315, 640, 45);
-
-  ctx.fillStyle = "#258e4c";
-  ctx.fillRect(0, 315, 640, 7);
+  message.textContent = "💥 遊戲結束！本局積分已歸零";
+  startButton.textContent = "重新開始";
 }
 
-function drawCloud(x, y) {
+function drawCloud(x,y) {
   ctx.beginPath();
-  ctx.arc(x, y, 20, 0, Math.PI * 2);
-  ctx.arc(x + 25, y - 8, 25, 0, Math.PI * 2);
-  ctx.arc(x + 50, y, 19, 0, Math.PI * 2);
+  ctx.arc(x,y,20,0,Math.PI*2);
+  ctx.arc(x+25,y-8,25,0,Math.PI*2);
+  ctx.arc(x+50,y,19,0,Math.PI*2);
   ctx.fill();
+}
+
+function drawBackground() {
+  ctx.clearRect(0,0,640,360);
+
+  ctx.fillStyle = "#8bd9ff";
+  ctx.fillRect(0,0,640,360);
+
+  ctx.fillStyle = "white";
+  drawCloud(100,65);
+  drawCloud(350,95);
+  drawCloud(540,55);
+
+  ctx.fillStyle = "#47b96c";
+  ctx.fillRect(0,315,640,45);
+
+  ctx.fillStyle = "#258e4c";
+  ctx.fillRect(0,315,640,7);
 }
 
 function drawPlayer() {
   ctx.fillStyle = "#ff9f43";
-  ctx.fillRect(player.x, player.y, player.w, player.h);
+  ctx.fillRect(player.x,player.y,player.w,player.h);
 
   ctx.fillStyle = "white";
-  ctx.fillRect(player.x + 23, player.y + 8, 7, 8);
+  ctx.fillRect(player.x+23,player.y+8,7,8);
 
   ctx.fillStyle = "#172b4d";
-  ctx.fillRect(player.x + 26, player.y + 10, 3, 4);
+  ctx.fillRect(player.x+26,player.y+10,3,4);
 
-  // 腳部
   ctx.fillStyle = "#34495e";
-  ctx.fillRect(player.x + 5, player.y + 39, 10, 6);
-  ctx.fillRect(player.x + 23, player.y + 39, 10, 6);
+  ctx.fillRect(player.x+5,player.y+39,10,6);
+  ctx.fillRect(player.x+23,player.y+39,10,6);
 }
 
 function drawObjects() {
   obstacles.forEach(o => {
     ctx.fillStyle = "#e74c3c";
-    ctx.fillRect(o.x, o.y, o.w, o.h);
-
-    ctx.fillStyle = "#b93227";
-    ctx.fillRect(o.x + 5, o.y + 5, o.w - 10, 5);
+    ctx.fillRect(o.x,o.y,o.w,o.h);
   });
 
   coins.forEach(c => {
     ctx.beginPath();
     ctx.fillStyle = "#ffd700";
-    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.arc(c.x,c.y,c.r,0,Math.PI*2);
     ctx.fill();
-
-    ctx.strokeStyle = "#d99b00";
-    ctx.lineWidth = 3;
-    ctx.stroke();
   });
 }
 
-function collision(a, b) {
-  return a.x < b.x + b.w &&
-    a.x + a.w > b.x &&
-    a.y < b.y + b.h &&
-    a.y + a.h > b.y;
+function collision(a,b) {
+  return a.x < b.x+b.w &&
+    a.x+a.w > b.x &&
+    a.y < b.y+b.h &&
+    a.y+a.h > b.y;
 }
 
 function spawnObstacle() {
-  obstacles.push({
-    x: 650,
-    y: 285,
-    w: 30,
-    h: 30
-  });
+  obstacles.push({x:650,y:285,w:30,h:30});
 }
 
 function spawnCoin() {
   coins.push({
-    x: 650,
-    y: 225 + Math.random() * 55,
-    r: 12,
-    w: 24,
-    h: 24
+    x:650,
+    y:225+Math.random()*55,
+    r:12,
+    w:24,
+    h:24,
+    collected:false
   });
 }
 
-function endGame() {
-  running = false;
-  gameOver = true;
-
-  // 死亡後本局分數歸零
-  score = 0;
-  updateStats();
-
-  message.textContent = "💥 遊戲結束！本局分數已歸零";
-  startButton.textContent = "重新開始";
-}
-
 function updateGame(dt) {
-  gameTime += dt;
+  if (gameOver || paused) return;
+
   distance += dt;
 
-  // 每隔一段時間提高關卡
-  const newLevel = 1 + Math.floor(distance / 25);
+  const newLevel = 1 + Math.floor(distance/25);
 
   if (newLevel > level) {
     level = newLevel;
     addScore(10);
-    message.textContent = "🎉 通過新關卡！+10 分";
+    message.textContent = "🎉 通過新關卡！+10分";
   }
 
-  const baseSpeed = 260 + (level - 1) * 18;
+  const baseSpeed = 260+(level-1)*18;
   const speed = currentGesture === "dash"
-    ? baseSpeed * 1.25
+    ? baseSpeed*1.25
     : baseSpeed;
 
   // 跳躍
@@ -325,9 +288,8 @@ function updateGame(dt) {
     player.onGround = false;
   }
 
-  // 玩家物理
-  player.y += player.vy * dt;
-  player.vy += 1450 * dt;
+  player.y += player.vy*dt;
+  player.vy += 1450*dt;
 
   if (player.y >= 270) {
     player.y = 270;
@@ -335,17 +297,17 @@ function updateGame(dt) {
     player.onGround = true;
   }
 
-  // 障礙物生成
   lastObstacle += dt;
 
-  const obstacleInterval = Math.max(0.95, 1.65 - level * 0.04);
+  const obstacleInterval = Math.max(
+    0.95,1.65-level*0.04
+  );
 
   if (lastObstacle >= obstacleInterval) {
     spawnObstacle();
     lastObstacle = 0;
   }
 
-  // 金幣生成
   lastCoin += dt;
 
   if (lastCoin >= 1.8) {
@@ -353,27 +315,30 @@ function updateGame(dt) {
     lastCoin = 0;
   }
 
-  // 移動障礙物
-  obstacles.forEach(o => {
-    o.x -= speed * dt;
+  // 先檢查障礙物，死亡後立即停止更新
+  for (const o of obstacles) {
+    o.x -= speed*dt;
 
-    if (collision(player, o)) {
+    if (collision(player,o)) {
       endGame();
+      return;
     }
-  });
+  }
 
-  // 移動金幣
-  coins.forEach(c => {
-    c.x -= speed * dt;
+  // 金幣
+  for (const c of coins) {
+    c.x -= speed*dt;
 
-    const dx = player.x + player.w / 2 - c.x;
-    const dy = player.y + player.h / 2 - c.y;
+    if (!c.collected) {
+      const dx = player.x+player.w/2-c.x;
+      const dy = player.y+player.h/2-c.y;
 
-    if (!c.collected && Math.sqrt(dx * dx + dy * dy) < 35) {
-      c.collected = true;
-      addScore(1);
+      if (Math.sqrt(dx*dx+dy*dy)<35) {
+        c.collected = true;
+        addScore(1);
+      }
     }
-  });
+  }
 
   obstacles = obstacles.filter(o => o.x > -60);
   coins = coins.filter(c => c.x > -40 && !c.collected);
@@ -388,35 +353,30 @@ function render() {
 
   if (paused) {
     ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(0, 0, 640, 360);
+    ctx.fillRect(0,0,640,360);
 
     ctx.fillStyle = "white";
     ctx.font = "bold 40px Arial";
     ctx.textAlign = "center";
-    ctx.fillText("PAUSED", 320, 185);
+    ctx.fillText("PAUSED",320,185);
     ctx.textAlign = "left";
   }
 }
 
 function gameLoop(timestamp) {
-  if (!running) {
-    animationStarted = false;
-    return;
-  }
+  if (!running) return;
 
   if (!lastFrame) lastFrame = timestamp;
 
-  // 限制單次更新時間，避免切換畫面後突然跳動
-  const dt = Math.min((timestamp - lastFrame) / 1000, 0.033);
+  const dt = Math.min((timestamp-lastFrame)/1000,0.033);
   lastFrame = timestamp;
 
-  if (!paused && !gameOver) {
-    updateGame(dt);
-  }
-
+  updateGame(dt);
   render();
 
-  requestAnimationFrame(gameLoop);
+  if (running) {
+    requestAnimationFrame(gameLoop);
+  }
 }
 
 function startGame() {
@@ -433,17 +393,14 @@ function startGame() {
   message.textContent = "遊戲進行中！";
   startButton.textContent = "遊戲進行中";
 
-  if (!animationStarted) {
-    animationStarted = true;
-    requestAnimationFrame(gameLoop);
-  }
+  requestAnimationFrame(gameLoop);
 }
 
-// ----------------------------
-// AI 手勢辨識
-// ----------------------------
+// --------------------
+// AI手勢辨識
+// --------------------
 
-function fingerUp(hand, tip, pip) {
+function fingerUp(hand,tip,pip) {
   return hand[tip].y < hand[pip].y;
 }
 
@@ -455,13 +412,13 @@ function recognizeGesture(results) {
 
   const hand = results.multiHandLandmarks[0];
 
-  const thumb = Math.abs(hand[4].x - hand[2].x) > 0.055;
-  const index = fingerUp(hand, 8, 6);
-  const middle = fingerUp(hand, 12, 10);
-  const ring = fingerUp(hand, 16, 14);
-  const pinky = fingerUp(hand, 20, 18);
+  const thumb = Math.abs(hand[4].x-hand[2].x)>0.055;
+  const index = fingerUp(hand,8,6);
+  const middle = fingerUp(hand,12,10);
+  const ring = fingerUp(hand,16,14);
+  const pinky = fingerUp(hand,20,18);
 
-  const count = [thumb, index, middle, ring, pinky]
+  const count = [thumb,index,middle,ring,pinky]
     .filter(Boolean).length;
 
   if (count === 0) return "stop";
@@ -474,9 +431,7 @@ function recognizeGesture(results) {
     return "jump";
   }
 
-  if (count >= 4) {
-    return "pause";
-  }
+  if (count >= 4) return "pause";
 
   return "none";
 }
@@ -484,7 +439,6 @@ function recognizeGesture(results) {
 function onResults(results) {
   const detected = recognizeGesture(results);
 
-  // 需要連續辨識數幀，才切換手勢
   if (detected === pendingGesture) {
     gestureFrames++;
   } else {
@@ -504,21 +458,24 @@ function onResults(results) {
   }
 
   const labels = {
-    jump: "☝️ 食指：跳躍",
-    dash: "✌️ 兩指：衝刺",
-    stop: "✊ 握拳：停止",
-    pause: "🖐️ 張開手掌：暫停",
-    none: "等待手勢"
+    jump:"☝️ 食指：跳躍",
+    dash:"✌️ 兩指：衝刺",
+    stop:"✊ 握拳：停止",
+    pause:"🖐️ 張開手掌：暫停",
+    none:"等待手勢"
   };
 
-  gestureText.textContent = labels[currentGesture] || "等待辨識";
+  gestureText.textContent =
+    labels[currentGesture] || "等待辨識";
 }
 
-// ----------------------------
-// 攝影機只啟動一次
-// ----------------------------
+// --------------------
+// 攝影機
+// --------------------
 
 let handsModel = null;
+let cameraReady = false;
+let cameraStarting = false;
 let detecting = false;
 
 async function startCamera() {
@@ -529,33 +486,33 @@ async function startCamera() {
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        facingMode: "user",
-        width: { ideal: 640 },
-        height: { ideal: 480 }
+      video:{
+        facingMode:"user",
+        width:{ideal:640},
+        height:{ideal:480}
       },
-      audio: false
+      audio:false
     });
 
     video.srcObject = stream;
     await video.play();
 
     handsModel = new Hands({
-      locateFile: file =>
-        "https://cdn.jsdelivr.net/npm/@mediapipe/hands/" + file
+      locateFile:file =>
+        "https://cdn.jsdelivr.net/npm/@mediapipe/hands/"+file
     });
 
     handsModel.setOptions({
-      maxNumHands: 1,
-      modelComplexity: 0,
-      minDetectionConfidence: 0.65,
-      minTrackingConfidence: 0.65
+      maxNumHands:1,
+      modelComplexity:0,
+      minDetectionConfidence:0.65,
+      minTrackingConfidence:0.65
     });
 
     handsModel.onResults(onResults);
 
     cameraReady = true;
-    gestureText.textContent = "攝影機已啟動，請伸出手指";
+    gestureText.textContent = "攝影機已啟動";
 
     detectHands();
 
@@ -571,26 +528,28 @@ async function detectHands() {
 
   try {
     if (video.readyState >= 2) {
-      await handsModel.send({ image: video });
+      await handsModel.send({image:video});
     }
-  } catch (error) {
-    console.error("手勢辨識錯誤", error);
+  } catch(error) {
+    console.error("辨識錯誤",error);
   } finally {
     detecting = false;
+
     if (cameraReady) {
-      setTimeout(detectHands, 30);
+      setTimeout(detectHands,30);
     }
   }
 }
 
-startButton.addEventListener("click", async () => {
+startButton.addEventListener("click",async () => {
   startButton.disabled = true;
 
   try {
     await startCamera();
     startGame();
-  } catch (error) {
-    message.textContent = "攝影機開啟失敗，請檢查 Safari 權限";
+  } catch(error) {
+    message.textContent =
+      "攝影機開啟失敗，請檢查Safari權限";
     console.error(error);
   } finally {
     startButton.disabled = false;
@@ -600,7 +559,7 @@ startButton.addEventListener("click", async () => {
 updateStats();
 drawBackground();
 drawPlayer();
-
 </script>
+
 </body>
 </html>

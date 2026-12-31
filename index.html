@@ -1,0 +1,96 @@
+﻿<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI雙手比大小</title>
+
+<style>
+body {
+    background: #10182f;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    padding: 30px;
+}
+
+h1 {
+    color: #ffc83d;
+}
+
+.game {
+    max-width: 600px;
+    margin: auto;
+    padding: 25px;
+    background: #202e50;
+    border-radius: 20px;
+}
+
+.score {
+    display: flex;
+    justify-content: space-around;
+    margin: 25px 0;
+}
+
+.number {
+    font-size: 55px;
+    color: #ffc83d;
+}
+
+button {
+    padding: 13px 25px;
+    margin: 8px;
+    border: none;
+    border-radius: 10px;
+    background: #ffc83d;
+    font-size: 18px;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<div class="game">
+
+<h1>✋ AI雙手數字比大小</h1>
+
+<p>用雙手比出0～10的數字！</p>
+
+<div class="score">
+
+<div>
+<h2>玩家</h2>
+<div class="number" id="player">0</div>
+</div>
+
+<div>
+<h2>電腦</h2>
+<div class="number" id="computer">0</div>
+</div>
+
+</div>
+
+<h2 id="result">準備開始！</h2>
+
+<button onclick="startGame()">開始遊戲</button>
+
+</div>
+
+<script>
+
+function startGame() {
+
+let computer = Math.floor(Math.random() * 11);
+
+document.getElementById("computer").innerText = computer;
+
+document.getElementById("result").innerText =
+"請準備使用雙手比數字！";
+
+}
+
+</script>
+
+</body>
+</html>
